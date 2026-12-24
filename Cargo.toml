@@ -10,7 +10,7 @@ repository = "https://github.com/leoberbert/matiz"
 readme = "README.md"
 keywords = ["color", "palette", "wallpaper", "oklab", "theme"]
 categories = ["graphics", "multimedia::images", "command-line-utilities"]
-exclude = ["samples/", ".github/"]
+exclude = ["samples/", ".github/", "tests/fixtures/", "tests/snapshots/", "tests/fixtures.rs"]
 
 [features]
 default = ["image"]

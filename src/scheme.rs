@@ -26,6 +26,10 @@ pub struct SchemeOptions {
     /// Maximum hue shift away from the standard ANSI hue, in degrees, so red
     /// still looks red. Default: 25.
     pub max_hue_shift: f32,
+    /// Minimum hue distance kept between neighbouring accents, in degrees, so
+    /// that two accents never collapse onto the same wallpaper color (for
+    /// example orange and yellow on a beige wallpaper). Default: 30.
+    pub min_hue_separation: f32,
     /// Accent chroma range in Oklch. Default: 0.08..=0.19.
     pub min_chroma: f32,
     pub max_chroma: f32,
@@ -39,6 +43,7 @@ impl Default for SchemeOptions {
             min_contrast_dim: 3.0,
             hue_pull: 0.5,
             max_hue_shift: 25.0,
+            min_hue_separation: 30.0,
             min_chroma: 0.08,
             max_chroma: 0.19,
         }
@@ -93,14 +98,18 @@ impl Scheme {
             opts.min_contrast.max(7.0),
         );
 
-        let accents = ACCENT_HUES.map(|h| plan.accent(h));
+        let accents = plan.accents(&ACCENT_HUES);
+        let accents = [
+            accents[0], accents[1], accents[2], accents[3], accents[4], accents[5],
+        ];
 
         let (normal_l, bright_l) = if dark { (0.72, 0.82) } else { (0.50, 0.42) };
         let mut colors = [Rgb::new(0, 0, 0); 16];
         for (i, a) in accents.iter().enumerate() {
-            colors[1 + i] = text(normal_l, a.c, a.h, opts.min_contrast);
+            let lift = hue_lift(a.h, dark);
+            colors[1 + i] = text(normal_l + lift, a.c, a.h, opts.min_contrast);
             colors[9 + i] = text(
-                bright_l,
+                bright_l + lift,
                 (a.c * 1.1).min(opts.max_chroma),
                 a.h,
                 opts.min_contrast,
@@ -187,29 +196,64 @@ impl<'o> Plan<'o> {
         }
     }
 
-    /// Hue and chroma (lightness 0) of the accent closest to `target` degrees.
-    pub(crate) fn accent(&self, target: f32) -> Oklch {
+    /// Hue and chroma (lightness 0) of one accent per target hue (degrees).
+    ///
+    /// Each accent leans towards the closest colorful swatch, but never by
+    /// more than `max_hue_shift`, and never so far towards another target
+    /// that the two end up closer than `min_hue_separation`.
+    pub(crate) fn accents(&self, targets: &[f32]) -> Vec<Oklch> {
         let o = self.opts;
-        let near = self
-            .colorful
+        targets
             .iter()
-            .filter(|c| hue_distance(c.h, target) <= 45.0)
-            .min_by(|a, b| hue_distance(a.h, target).total_cmp(&hue_distance(b.h, target)));
-        let (h, c) = match near {
-            Some(n) => {
-                let pull = o.hue_pull.clamp(0.0, 1.0);
-                let shift =
-                    (signed_hue_delta(target, n.h) * pull).clamp(-o.max_hue_shift, o.max_hue_shift);
-                ((target + shift).rem_euclid(360.0), n.c)
-            }
-            None => (target, self.mean_c * 1.2),
-        };
-        Oklch::new(0.0, c.clamp(o.min_chroma, o.max_chroma), h)
+            .map(|&target| {
+                let near = self
+                    .colorful
+                    .iter()
+                    .filter(|c| hue_distance(c.h, target) <= 45.0)
+                    .min_by(|a, b| hue_distance(a.h, target).total_cmp(&hue_distance(b.h, target)));
+                let (h, c) = match near {
+                    Some(n) => {
+                        let want = signed_hue_delta(target, n.h) * o.hue_pull.clamp(0.0, 1.0);
+                        // Room before getting too close to a neighbouring target,
+                        // which may itself move half the gap towards us.
+                        let room = |dir: f32| {
+                            targets
+                                .iter()
+                                .filter(|&&t| t != target)
+                                .filter(|&&t| signed_hue_delta(target, t).signum() == dir)
+                                .map(|&t| {
+                                    ((hue_distance(target, t) - o.min_hue_separation) / 2.0)
+                                        .max(0.0)
+                                })
+                                .fold(o.max_hue_shift, f32::min)
+                        };
+                        let shift = want.clamp(-room(-1.0), room(1.0));
+                        ((target + shift).rem_euclid(360.0), n.c)
+                    }
+                    None => (target, self.mean_c * 1.2),
+                };
+                Oklch::new(0.0, c.clamp(o.min_chroma, o.max_chroma), h)
+            })
+            .collect()
     }
 
     /// A color with at least `min` contrast against the background.
     pub(crate) fn text(&self, l: f32, c: f32, h: f32, min: f32) -> Rgb {
         readable(Oklch::new(l, c, h), self.bg_rgb, min, self.dark)
+    }
+}
+
+/// Per-hue lightness offset that keeps neighbouring accents apart.
+///
+/// Red, orange and yellow sit only 30–40° apart; at the same lightness and a
+/// modest chroma they blur together. Real themes separate them by lightness
+/// too (yellow lightest, red darkest on dark backgrounds), and so does this.
+pub(crate) fn hue_lift(h: f32, dark: bool) -> f32 {
+    let bump = |center: f32, width: f32| (1.0 - hue_distance(h, center) / width).max(0.0);
+    if dark {
+        0.08 * bump(100.0, 35.0) + 0.02 * bump(60.0, 20.0) - 0.04 * bump(25.0, 20.0)
+    } else {
+        -0.05 * bump(100.0, 30.0) + 0.04 * bump(60.0, 20.0) - 0.03 * bump(25.0, 20.0)
     }
 }
 
@@ -334,6 +378,34 @@ mod tests {
             d_pulled < d_fixed,
             "blue should move towards the wallpaper blue"
         );
+    }
+
+    #[test]
+    fn accents_stay_apart_on_a_one_hue_wallpaper() {
+        // Beige and ochre only: every warm accent wants the same hue.
+        let p = palette_of(&[
+            ([214, 196, 160], 6000),
+            ([170, 130, 70], 3000),
+            ([90, 70, 40], 1000),
+        ]);
+        let o = SchemeOptions {
+            hue_pull: 1.0,
+            max_hue_shift: 45.0,
+            ..Default::default()
+        };
+        let s = Scheme::terminal16(&p, &o);
+        let hues: Vec<f32> = (1..=6).map(|i| s.colors[i].to_oklch().h).collect();
+        for i in 0..6 {
+            for j in i + 1..6 {
+                let d = hue_distance(hues[i], hues[j]);
+                assert!(
+                    d >= o.min_hue_separation - 2.0,
+                    "accents {} and {} are {d:.1}° apart",
+                    i + 1,
+                    j + 1
+                );
+            }
+        }
     }
 
     #[test]

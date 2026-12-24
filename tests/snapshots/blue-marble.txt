@@ -1,0 +1,17 @@
+palette:
+  #020203 0.371
+  #4d5469 0.105
+  #6a6f84 0.100
+  #8c8da2 0.099
+  #acacc1 0.098
+  #c9cbdf 0.083
+  #2f374b 0.081
+  #ebedf7 0.064
+terminal16 dark: bg #121113 fg #e6e2ed
+  #29282a #cd807a #7eb57f #cdba71 #81a6e1 #c78fc1 #4eb7bc #c5c3ca #727173 #f49c95 #98d79a #f0da87 #a2c5ff #ebabe5 #64d9df #f6f4f8
+base16 dark:
+  #121113 #1d1c1e #2c2b2d #727173 #a6a3ab #d9d6de #eceaf0 #f9f8fb #cd807a #d8996e #cdba71 #7eb57f #4eb7bc #81a6e1 #c78fc1 #a58472
+terminal16 light: bg #f5f5f6 fg #232028
+  #2e2d2f #89433f #3d7140 #685600 #42639a #824e7d #007176 #d2cfd6 #727173 #732927 #1f5b25 #4f4100 #284c86 #6c3568 #00585c #e8e7eb
+base16 light:
+  #f5f5f6 #e5e4e6 #d1d0d2 #808081 #56545b #2f2c33 #1b1a1e #0c0b0d #89433f #965c31 #685600 #3d7140 #007176 #42639a #824e7d #896a59

@@ -2,7 +2,7 @@
 
 use crate::color::{Oklch, Rgb};
 use crate::extract::Palette;
-use crate::scheme::{Mode, Plan, SchemeOptions};
+use crate::scheme::{hue_lift, Mode, Plan, SchemeOptions};
 
 /// A Base16 scheme: `base00`–`base07` are the background-to-foreground ramp,
 /// `base08`–`base0F` are the accents.
@@ -61,11 +61,18 @@ impl Base16 {
         );
 
         let l = if dark { 0.72 } else { 0.50 };
-        for (i, &h) in HUES.iter().enumerate() {
-            let a = plan.accent(h);
+        // Brown (base0F) sits between red and orange; keep it out of the
+        // separation rules so it does not pin its neighbours.
+        let mut accents = plan.accents(&HUES[..7]);
+        accents.extend(plan.accents(&HUES[7..]));
+        for (i, a) in accents.into_iter().enumerate() {
             // base0F (brown / deprecated) stays muted.
             let chroma = if i == 7 { (a.c * 0.5).min(0.07) } else { a.c };
-            let light = if i == 7 { l - 0.08 * dir } else { l };
+            let light = if i == 7 {
+                l - 0.08 * dir
+            } else {
+                l + hue_lift(a.h, dark)
+            };
             c[8 + i] = plan.text(light, chroma, a.h, opts.min_contrast);
         }
 
@@ -149,6 +156,27 @@ mod tests {
             };
             assert!(ok, "{mode:?} ramp not monotonic: {l:?}");
         }
+    }
+
+    #[test]
+    fn orange_and_yellow_stay_distinct_on_beige() {
+        let px: Vec<[u8; 3]> = std::iter::repeat([214, 196, 160])
+            .take(6000)
+            .chain(std::iter::repeat([175, 135, 75]).take(4000))
+            .collect();
+        let p = extract(&px, &ExtractOptions::default());
+        let o = SchemeOptions {
+            hue_pull: 1.0,
+            max_hue_shift: 45.0,
+            ..Default::default()
+        };
+        let b = Base16::from_palette(&p, &o);
+        let (orange, yellow) = (b.colors[9].to_oklch(), b.colors[10].to_oklch());
+        let d = crate::color::hue_distance(orange.h, yellow.h);
+        assert!(
+            d >= 18.0,
+            "orange {orange:?} and yellow {yellow:?} only {d:.1}° apart"
+        );
     }
 
     #[test]

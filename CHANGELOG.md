@@ -12,7 +12,13 @@ All notable changes to this project are documented here. The format follows
 - pywal-compatible templates: `Scheme::render` fills `{color1}`, `{color1.strip}`, `{color1.rgb}`, `{background.xrgba}` and friends, so existing pywal templates work.
 - Exports for WezTerm (`to_wezterm`), Ghostty (`to_ghostty`) and X resources (`to_xresources`).
 - CLI: `--template <file>`, `--pull <0-1>` and the `wezterm`, `ghostty`, `xresources` and `base16` formats.
+- `SchemeOptions::min_hue_separation` (default 30°): accents never lean so far towards the same wallpaper color that they become hard to tell apart.
+- Regression tests on six public domain images, with snapshots and checks for contrast and distinct accents.
 - Release workflow: CLI binaries for Linux x86_64 and aarch64 and Windows x64, checksums, and crates.io publishing when `CARGO_REGISTRY_TOKEN` is set.
+
+### Changed
+
+- Accents get a per-hue lightness offset (yellow lighter, red darker), so red, orange and yellow stay distinct on low-chroma wallpapers. Generated colors differ slightly from 0.1.
 
 ## [0.1.0]
 

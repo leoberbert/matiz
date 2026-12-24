@@ -64,6 +64,7 @@ Without the `image` feature (`default-features = false`), use `matiz::extract(&p
 | `min_contrast_dim` | 3.0 | Minimum contrast of color 8 (comments) |
 | `hue_pull` | 0.5 | How far accents move towards the wallpaper hues (0 to 1) |
 | `max_hue_shift` | 25° | Maximum shift away from the standard ANSI hue |
+| `min_hue_separation` | 30° | Minimum hue gap kept between neighbouring accents |
 | `min_chroma`, `max_chroma` | 0.08, 0.19 | Accent saturation range (Oklch chroma) |
 
 ## Command line
@@ -119,8 +120,9 @@ cargo run --release --example swatch -- wall.jpg preview.png
 
 1. **Extract:** the image is downscaled to 512 px, converted to Oklab and clustered with k-means++ (deterministic seed). Clusters closer than `merge_distance` are merged, and colors are sorted by how much of the image they cover.
 2. **Background and foreground** take the hue of the dominant color, with low chroma: a tinted near-black (or near-white) instead of pure black.
-3. **Accents:** for each ANSI hue (red, green, yellow, blue, magenta, cyan), the closest colorful swatch within 45° pulls the hue by `hue_pull`, limited to `max_hue_shift`, and lends its chroma. Calm wallpapers give calmer accents.
-4. **Contrast:** each text color moves in lightness, away from the background, until it reaches the minimum contrast. Colors outside sRGB are gamut-mapped by reducing chroma, keeping lightness and hue.
+3. **Accents:** for each ANSI hue (red, green, yellow, blue, magenta, cyan), the closest colorful swatch within 45° pulls the hue by `hue_pull`, limited to `max_hue_shift`, and lends its chroma, without moving closer than `min_hue_separation` to a neighbouring accent. Calm wallpapers give calmer accents.
+4. **Lightness by hue:** like hand-made themes, yellow is lighter and red darker than the other accents, so red, orange and yellow stay apart even on low-chroma wallpapers.
+5. **Contrast:** each text color moves in lightness, away from the background, until it reaches the minimum contrast. Colors outside sRGB are gamut-mapped by reducing chroma, keeping lightness and hue.
 
 ## Development
 
@@ -129,6 +131,8 @@ cargo fmt --check
 cargo clippy --all-features --all-targets -- -D warnings
 cargo test --all-features
 ```
+
+`tests/fixtures.rs` runs the whole pipeline on six public domain paintings and photos (`tests/fixtures/SOURCES.md`), checks contrast and that no two accents look alike, and compares the output with `tests/snapshots/`. After an intended change, regenerate the snapshots with `MATIZ_BLESS=1 cargo test --test fixtures` and review the diff.
 
 ## License
 
