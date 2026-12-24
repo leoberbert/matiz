@@ -1,0 +1,104 @@
+# matiz
+
+**Color schemes from wallpapers, in Rust.** `matiz` extracts the palette of an image and turns it into a readable 16-color terminal scheme (dark or light), ready for Alacritty, kitty, foot, pywal templates or CSS.
+
+*Matiz* is Portuguese for "hue".
+
+[![CI](https://github.com/leoberbert/matiz/actions/workflows/ci.yml/badge.svg)](https://github.com/leoberbert/matiz/actions/workflows/ci.yml)
+![License](https://img.shields.io/badge/license-MIT-34D399)
+
+- 🎯 **Perceptual extraction:** k-means clustering in the Oklab color space, deterministic, with near-duplicate colors merged.
+- 🔴 **Red stays red:** the six ANSI accents keep their standard hues and only lean towards the wallpaper's colors, up to a configurable limit.
+- 👓 **Guaranteed contrast:** every text color meets a minimum WCAG contrast ratio against the background (4.5 by default; 7 for the foreground).
+- 🌗 **Dark and light** schemes from the same image.
+- 📦 **Library first:** a small API, no `unsafe`, and an optional `image` dependency. Pass raw pixels if you already have them.
+- 🖥️ **Optional CLI** with output for pywal JSON, Alacritty, kitty, foot and CSS variables.
+
+> [!NOTE]
+> Early stage (0.1). The API may change before 1.0.
+
+## Library
+
+```toml
+[dependencies]
+matiz = "0.1"
+```
+
+```rust
+use matiz::{extract_from_path, ExtractOptions, Scheme, SchemeOptions};
+
+let palette = extract_from_path("wallpaper.jpg", &ExtractOptions::default())?;
+for swatch in palette.iter() {
+    println!("{} {:.1}%", swatch.rgb, swatch.weight * 100.0);
+}
+
+let dark = Scheme::terminal16(&palette, &SchemeOptions::default());
+let light = Scheme::terminal16(&palette, &SchemeOptions::light());
+std::fs::write("alacritty-colors.toml", dark.to_alacritty())?;
+```
+
+Without the `image` feature (`default-features = false`), use `matiz::extract(&pixels, &opts)` with `&[[u8; 3]]` sRGB pixels.
+
+### Options
+
+| `ExtractOptions` | Default | |
+| --- | --- | --- |
+| `colors` | 8 | Maximum number of colors |
+| `max_samples` | 65 536 | Pixels are subsampled to about this many |
+| `merge_distance` | 0.04 | Clusters closer than this (Oklab ΔE) are merged |
+| `seed` | fixed | Same input and seed, same palette |
+
+| `SchemeOptions` | Default | |
+| --- | --- | --- |
+| `mode` | `Dark` | `Dark` or `Light` |
+| `min_contrast` | 4.5 | Minimum WCAG contrast of text colors |
+| `min_contrast_dim` | 3.0 | Minimum contrast of color 8 (comments) |
+| `hue_pull` | 0.5 | How far accents move towards the wallpaper hues (0 to 1) |
+| `max_hue_shift` | 25° | Maximum shift away from the standard ANSI hue |
+| `min_chroma`, `max_chroma` | 0.08, 0.19 | Accent saturation range (Oklch chroma) |
+
+## Command line
+
+```sh
+cargo install matiz --features cli
+```
+
+```text
+matiz <image> [options]
+
+  -f, --format <fmt>   preview (default), json, alacritty, kitty, foot, css, palette
+  -l, --light          light scheme (default: dark)
+  -n, --colors <n>     colors to extract (default: 8)
+      --contrast <x>   minimum text contrast, WCAG ratio (default: 4.5)
+```
+
+```sh
+matiz ~/Pictures/wall.jpg                      # truecolor preview in the terminal
+matiz ~/Pictures/wall.jpg -f alacritty > ~/.config/alacritty/colors.toml
+matiz ~/Pictures/wall.jpg -f json > ~/.cache/wal/colors.json   # pywal-style templates
+```
+
+To see how a wallpaper turns out, render a preview image with the wallpaper, its palette and both schemes:
+
+```sh
+cargo run --release --example swatch -- wall.jpg preview.png
+```
+
+## How it works
+
+1. **Extract:** the image is downscaled to 512 px, converted to Oklab and clustered with k-means++ (deterministic seed). Clusters closer than `merge_distance` are merged, and colors are sorted by how much of the image they cover.
+2. **Background and foreground** take the hue of the dominant color, with low chroma: a tinted near-black (or near-white) instead of pure black.
+3. **Accents:** for each ANSI hue (red, green, yellow, blue, magenta, cyan), the closest colorful swatch within 45° pulls the hue by `hue_pull`, limited to `max_hue_shift`, and lends its chroma. Calm wallpapers give calmer accents.
+4. **Contrast:** each text color moves in lightness, away from the background, until it reaches the minimum contrast. Colors outside sRGB are gamut-mapped by reducing chroma, keeping lightness and hue.
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy --all-features --all-targets -- -D warnings
+cargo test --all-features
+```
+
+## License
+
+MIT © Leonardo Berbert

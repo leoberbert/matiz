@@ -1,0 +1,36 @@
+[package]
+name = "matiz"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Extract color palettes from wallpapers and images, and turn them into readable terminal and UI color schemes (Oklab, guaranteed contrast)."
+license = "MIT"
+authors = ["Leonardo Berbert"]
+repository = "https://github.com/leoberbert/matiz"
+readme = "README.md"
+keywords = ["color", "palette", "wallpaper", "oklab", "theme"]
+categories = ["graphics", "multimedia::images", "command-line-utilities"]
+exclude = ["samples/", ".github/"]
+
+[features]
+default = ["image"]
+# Decode image files (PNG, JPEG, WebP) with the `image` crate.
+image = ["dep:image"]
+# Build the `matiz` command line tool.
+cli = ["image"]
+
+[dependencies]
+image = { version = "0.25", optional = true, default-features = false, features = ["png", "jpeg", "webp"] }
+
+[[bin]]
+name = "matiz"
+path = "src/bin/matiz.rs"
+required-features = ["cli"]
+
+[[example]]
+name = "swatch"
+required-features = ["image"]
+
+[profile.release]
+lto = "thin"
+strip = true
