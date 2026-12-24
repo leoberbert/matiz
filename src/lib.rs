@@ -45,3 +45,13 @@ pub use extract::{extract, ExtractOptions, Palette, Swatch};
 #[cfg(feature = "image")]
 pub use extract::{extract_from_image, extract_from_path};
 pub use scheme::{Mode, Scheme, SchemeOptions};
+
+/// The `image` crate used by [`extract_from_image`], re-exported so callers
+/// can decode images with a matching version.
+#[cfg(feature = "image")]
+pub use image;
+
+// Compile and run the README examples as doctests.
+#[cfg(all(doctest, feature = "image"))]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
