@@ -69,7 +69,7 @@ pub struct Scheme {
 }
 
 /// Standard Oklch hues of ANSI red, green, yellow, blue, magenta and cyan.
-const ACCENT_HUES: [f32; 6] = [25.0, 145.0, 95.0, 260.0, 330.0, 200.0];
+pub(crate) const ACCENT_HUES: [f32; 6] = [25.0, 145.0, 95.0, 260.0, 330.0, 200.0];
 
 /// Below this chroma a swatch counts as grey and does not steer hues.
 const GREY_CHROMA: f32 = 0.04;
@@ -82,22 +82,9 @@ impl Scheme {
     /// and every text color is adjusted until it meets the requested contrast.
     pub fn terminal16(palette: &Palette, opts: &SchemeOptions) -> Scheme {
         let dark = opts.mode == Mode::Dark;
-        let dom = palette
-            .dominant()
-            .map(|s| s.oklab.to_oklch())
-            .unwrap_or(Oklch::new(0.5, 0.0, 250.0));
-
-        let bg = if dark {
-            Oklch::new(0.18, (dom.c * 0.5).min(0.035), dom.h)
-        } else {
-            Oklch::new(0.97, (dom.c * 0.3).min(0.02), dom.h)
-        }
-        .clip_to_gamut();
-        let bg_rgb = bg.to_rgb();
-
-        let text = |l: f32, c: f32, h: f32, min: f32| -> Rgb {
-            readable(Oklch::new(l, c, h), bg_rgb, min, dark)
-        };
+        let plan = Plan::new(palette, opts);
+        let (dom, bg, bg_rgb) = (plan.dom, plan.bg, plan.bg_rgb);
+        let text = |l: f32, c: f32, h: f32, min: f32| plan.text(l, c, h, min);
 
         let fg = text(
             if dark { 0.92 } else { 0.25 },
@@ -106,35 +93,7 @@ impl Scheme {
             opts.min_contrast.max(7.0),
         );
 
-        // Colorful swatches steer the accents; calm wallpapers give calmer accents.
-        let colorful: Vec<Oklch> = palette
-            .iter()
-            .map(|s| s.oklab.to_oklch())
-            .filter(|c| c.c >= GREY_CHROMA)
-            .collect();
-        let mean_c = if colorful.is_empty() {
-            opts.min_chroma
-        } else {
-            colorful.iter().map(|c| c.c).sum::<f32>() / colorful.len() as f32
-        };
-
-        let mut accents = [Oklch::new(0.0, 0.0, 0.0); 6];
-        for (slot, &target) in ACCENT_HUES.iter().enumerate() {
-            let near = colorful
-                .iter()
-                .filter(|c| hue_distance(c.h, target) <= 45.0)
-                .min_by(|a, b| hue_distance(a.h, target).total_cmp(&hue_distance(b.h, target)));
-            let (h, c) = match near {
-                Some(n) => {
-                    let pull = opts.hue_pull.clamp(0.0, 1.0);
-                    let shift = (signed_hue_delta(target, n.h) * pull)
-                        .clamp(-opts.max_hue_shift, opts.max_hue_shift);
-                    ((target + shift).rem_euclid(360.0), n.c)
-                }
-                None => (target, mean_c * 1.2),
-            };
-            accents[slot] = Oklch::new(0.0, c.clamp(opts.min_chroma, opts.max_chroma), h);
-        }
+        let accents = ACCENT_HUES.map(|h| plan.accent(h));
 
         let (normal_l, bright_l) = if dark { (0.72, 0.82) } else { (0.50, 0.42) };
         let mut colors = [Rgb::new(0, 0, 0); 16];
@@ -179,6 +138,78 @@ impl Scheme {
             selection_foreground: fg,
             colors,
         }
+    }
+}
+
+/// Shared decisions for every scheme built from one palette.
+pub(crate) struct Plan<'o> {
+    pub(crate) opts: &'o SchemeOptions,
+    pub(crate) dark: bool,
+    pub(crate) dom: Oklch,
+    pub(crate) bg: Oklch,
+    pub(crate) bg_rgb: Rgb,
+    colorful: Vec<Oklch>,
+    mean_c: f32,
+}
+
+impl<'o> Plan<'o> {
+    pub(crate) fn new(palette: &Palette, opts: &'o SchemeOptions) -> Self {
+        let dark = opts.mode == Mode::Dark;
+        let dom = palette
+            .dominant()
+            .map(|s| s.oklab.to_oklch())
+            .unwrap_or(Oklch::new(0.5, 0.0, 250.0));
+        let bg = if dark {
+            Oklch::new(0.18, (dom.c * 0.5).min(0.035), dom.h)
+        } else {
+            Oklch::new(0.97, (dom.c * 0.3).min(0.02), dom.h)
+        }
+        .clip_to_gamut();
+        // Colorful swatches steer the accents; calm wallpapers give calmer accents.
+        let colorful: Vec<Oklch> = palette
+            .iter()
+            .map(|s| s.oklab.to_oklch())
+            .filter(|c| c.c >= GREY_CHROMA)
+            .collect();
+        let mean_c = if colorful.is_empty() {
+            opts.min_chroma
+        } else {
+            colorful.iter().map(|c| c.c).sum::<f32>() / colorful.len() as f32
+        };
+        Self {
+            opts,
+            dark,
+            dom,
+            bg,
+            bg_rgb: bg.to_rgb(),
+            colorful,
+            mean_c,
+        }
+    }
+
+    /// Hue and chroma (lightness 0) of the accent closest to `target` degrees.
+    pub(crate) fn accent(&self, target: f32) -> Oklch {
+        let o = self.opts;
+        let near = self
+            .colorful
+            .iter()
+            .filter(|c| hue_distance(c.h, target) <= 45.0)
+            .min_by(|a, b| hue_distance(a.h, target).total_cmp(&hue_distance(b.h, target)));
+        let (h, c) = match near {
+            Some(n) => {
+                let pull = o.hue_pull.clamp(0.0, 1.0);
+                let shift =
+                    (signed_hue_delta(target, n.h) * pull).clamp(-o.max_hue_shift, o.max_hue_shift);
+                ((target + shift).rem_euclid(360.0), n.c)
+            }
+            None => (target, self.mean_c * 1.2),
+        };
+        Oklch::new(0.0, c.clamp(o.min_chroma, o.max_chroma), h)
+    }
+
+    /// A color with at least `min` contrast against the background.
+    pub(crate) fn text(&self, l: f32, c: f32, h: f32, min: f32) -> Rgb {
+        readable(Oklch::new(l, c, h), self.bg_rgb, min, self.dark)
     }
 }
 

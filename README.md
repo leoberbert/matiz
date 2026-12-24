@@ -1,6 +1,6 @@
 # matiz
 
-**Color schemes from wallpapers, in Rust.** `matiz` extracts the palette of an image and turns it into a readable 16-color terminal scheme (dark or light), ready for Alacritty, kitty, foot, pywal templates or CSS.
+**Color schemes from wallpapers, in Rust.** `matiz` extracts the palette of an image and turns it into a readable 16-color terminal scheme (dark or light), ready for Alacritty, kitty, foot, WezTerm, Ghostty, Base16, pywal templates or CSS.
 
 *Matiz* is Portuguese for "hue".
 
@@ -12,16 +12,18 @@
 - 👓 **Guaranteed contrast:** every text color meets a minimum WCAG contrast ratio against the background (4.5 by default; 7 for the foreground).
 - 🌗 **Dark and light** schemes from the same image.
 - 📦 **Library first:** a small API, no `unsafe`, and an optional `image` dependency. Pass raw pixels if you already have them.
-- 🖥️ **Optional CLI** with output for pywal JSON, Alacritty, kitty, foot and CSS variables.
+- 🧩 **Base16** schemes (tinted-theming YAML) built with the same rules.
+- 📝 **pywal-compatible templates:** `{color1}`, `{color1.strip}`, `{background.rgb}`… your existing pywal templates work.
+- 🖥️ **Optional CLI** with output for pywal JSON, Alacritty, kitty, foot, WezTerm, Ghostty, X resources, CSS and Base16.
 
 > [!NOTE]
-> Early stage (0.1). The API may change before 1.0.
+> Early stage. The API may change before 1.0.
 
 ## Library
 
 ```toml
 [dependencies]
-matiz = "0.1"
+matiz = "0.2"
 ```
 
 ```rust
@@ -35,6 +37,13 @@ for swatch in palette.iter() {
 let dark = Scheme::terminal16(&palette, &SchemeOptions::default());
 let light = Scheme::terminal16(&palette, &SchemeOptions::light());
 std::fs::write("alacritty-colors.toml", dark.to_alacritty())?;
+
+// Any pywal-style template:
+let css = dark.render("body {{ background: {background}; color: {foreground}; }}");
+
+// Base16, for tools that use tinted-theming schemes:
+let b16 = matiz::Base16::from_palette(&palette, &SchemeOptions::default());
+println!("{}", b16.to_yaml("my-wallpaper"));
 ```
 
 Without the `image` feature (`default-features = false`), use `matiz::extract(&pixels, &opts)` with `&[[u8; 3]]` sRGB pixels.
@@ -63,20 +72,42 @@ Without the `image` feature (`default-features = false`), use `matiz::extract(&p
 cargo install matiz --features cli
 ```
 
+Prebuilt binaries for Linux (x86_64, aarch64) and Windows are attached to each [release](https://github.com/leoberbert/matiz/releases).
+
 ```text
 matiz <image> [options]
 
-  -f, --format <fmt>   preview (default), json, alacritty, kitty, foot, css, palette
-  -l, --light          light scheme (default: dark)
-  -n, --colors <n>     colors to extract (default: 8)
-      --contrast <x>   minimum text contrast, WCAG ratio (default: 4.5)
+  -f, --format <fmt>     output format (default: preview)
+  -t, --template <file>  fill a pywal-style template instead of --format
+  -l, --light            light scheme (default: dark)
+  -n, --colors <n>       colors to extract (default: 8)
+      --contrast <x>     minimum text contrast, WCAG ratio (default: 4.5)
+      --pull <x>         how far accents lean towards the wallpaper, 0-1 (default: 0.5)
+
+Formats: preview, palette, json (pywal), alacritty, kitty, foot, wezterm,
+         ghostty, xresources, css, base16
 ```
 
 ```sh
 matiz ~/Pictures/wall.jpg                      # truecolor preview in the terminal
 matiz ~/Pictures/wall.jpg -f alacritty > ~/.config/alacritty/colors.toml
-matiz ~/Pictures/wall.jpg -f json > ~/.cache/wal/colors.json   # pywal-style templates
+matiz ~/Pictures/wall.jpg -f json > ~/.cache/wal/colors.json   # pywal-style JSON
+matiz ~/Pictures/wall.jpg -t ~/.config/wal/templates/colors-rofi.rasi > ~/.cache/colors.rasi
+matiz ~/Pictures/wall.jpg --light -f base16 > wall-light.yaml
 ```
+
+### Templates
+
+| Placeholder | Output |
+| --- | --- |
+| `{background}`, `{foreground}`, `{cursor}`, `{color0}` … `{color15}` | `#1a2b3c` |
+| `{color1.strip}` | `1a2b3c` |
+| `{color1.rgb}` | `26,43,60` |
+| `{color1.red}`, `{color1.green}`, `{color1.blue}` | `26` |
+| `{color1.xrgba}` | `1a/2b/3c/ff` |
+| `{{`, `}}` | `{`, `}` |
+
+Unknown placeholders are left as they are.
 
 To see how a wallpaper turns out, render a preview image with the wallpaper, its palette and both schemes:
 

@@ -7,7 +7,9 @@
 //! - 16-color ANSI schemes (dark or light) that keep red looking red while
 //!   borrowing the wallpaper's hues.
 //! - Guaranteed WCAG contrast for text colors.
-//! - Export to pywal JSON, Alacritty, kitty, foot and CSS variables.
+//! - Base16 schemes (tinted-theming YAML).
+//! - Export to pywal JSON, Alacritty, kitty, foot, WezTerm, Ghostty, X resources
+//!   and CSS variables, or any pywal-style template with [`Scheme::render`].
 //!
 //! ```
 //! use matiz::{extract, ExtractOptions, Scheme, SchemeOptions};
@@ -30,11 +32,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
 
+mod base16;
 pub mod color;
 mod export;
 pub mod extract;
 pub mod scheme;
+mod template;
 
+pub use base16::Base16;
 pub use color::{Oklab, Oklch, Rgb};
 pub use extract::{extract, ExtractOptions, Palette, Swatch};
 #[cfg(feature = "image")]

@@ -116,6 +116,51 @@ impl Scheme {
         s
     }
 
+    /// WezTerm color scheme (TOML, for `~/.config/wezterm/colors/`).
+    pub fn to_wezterm(&self) -> String {
+        let q = |c: &crate::Rgb| format!("\"{c}\"");
+        let ansi: Vec<String> = self.colors[..8].iter().map(q).collect();
+        let brights: Vec<String> = self.colors[8..].iter().map(q).collect();
+        format!(
+            "[colors]\nbackground = \"{}\"\nforeground = \"{}\"\ncursor_bg = \"{}\"\ncursor_fg = \"{}\"\ncursor_border = \"{}\"\nselection_bg = \"{}\"\nselection_fg = \"{}\"\nansi = [{}]\nbrights = [{}]\n\n[metadata]\nname = \"matiz\"\n",
+            self.background,
+            self.foreground,
+            self.cursor,
+            self.background,
+            self.cursor,
+            self.selection_background,
+            self.selection_foreground,
+            ansi.join(", "),
+            brights.join(", ")
+        )
+    }
+
+    /// Ghostty theme (`~/.config/ghostty/themes/`).
+    pub fn to_ghostty(&self) -> String {
+        let mut s = String::new();
+        for (i, c) in self.colors.iter().enumerate() {
+            let _ = writeln!(s, "palette = {i}={c}");
+        }
+        let _ = writeln!(s, "background = {}", self.background);
+        let _ = writeln!(s, "foreground = {}", self.foreground);
+        let _ = writeln!(s, "cursor-color = {}", self.cursor);
+        let _ = writeln!(s, "selection-background = {}", self.selection_background);
+        let _ = writeln!(s, "selection-foreground = {}", self.selection_foreground);
+        s
+    }
+
+    /// X resources (`~/.Xresources`), for xterm, urxvt, st and others.
+    pub fn to_xresources(&self) -> String {
+        let mut s = String::new();
+        let _ = writeln!(s, "*.background: {}", self.background);
+        let _ = writeln!(s, "*.foreground: {}", self.foreground);
+        let _ = writeln!(s, "*.cursorColor: {}", self.cursor);
+        for (i, c) in self.colors.iter().enumerate() {
+            let _ = writeln!(s, "*.color{i}: {c}");
+        }
+        s
+    }
+
     /// A truecolor ANSI preview for the terminal.
     pub fn to_ansi_preview(&self) -> String {
         let bg = self.background;
@@ -168,6 +213,16 @@ mod tests {
         assert!(a.contains("[colors.primary]"));
         assert!(a.contains("[colors.normal]") && a.contains("[colors.bright]"));
         assert_eq!(a.matches("magenta = ").count(), 2);
+    }
+
+    #[test]
+    fn wezterm_ghostty_and_xresources() {
+        let s = scheme();
+        let w = s.to_wezterm();
+        assert!(w.contains("[colors]") && w.contains("ansi = [\"#"));
+        assert_eq!(w.matches('#').count(), 7 + 16);
+        assert_eq!(s.to_ghostty().matches("palette = ").count(), 16);
+        assert_eq!(s.to_xresources().matches("*.color").count(), 16);
     }
 
     #[test]
